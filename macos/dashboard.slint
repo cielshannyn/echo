@@ -1,0 +1,36 @@
+import { Theme } from "../crates/echo-ui/ui/theme.slint";
+import { Greeting, ScreenTimeValue } from "../crates/echo-ui/ui/components/home-cards.slint";
+export { Theme }
+
+export component Dashboard inherits Window {
+    title: "Echo · macOS Preview";
+    preferred-width: 760px;
+    preferred-height: 380px;
+    min-width: 640px;
+    min-height: 340px;
+    background: Theme.bg;
+    default-font-family: Theme.font-family;
+    in property <int> total-minutes;
+    in property <string> summary;
+    VerticalLayout {
+        padding: 32px;
+        spacing: 20px;
+        Greeting {
+            title: "你好，欢迎使用 Echo";
+            subtitle: "macOS 开发预览 · 仅读取本地统计";
+            line: "尚未开启记录";
+            animate: false;
+        }
+        Rectangle {
+            background: Theme.surface-2;
+            border-radius: Theme.radius-lg;
+            VerticalLayout {
+                padding: 24px;
+                spacing: 8px;
+                Text { text: "过去 24 小时 · 屏幕使用"; color: Theme.text-2; font-size: 15px; }
+                ScreenTimeValue { hours: floor(root.total-minutes / 60); minutes: mod(root.total-minutes, 60); }
+                Text { text: root.summary; color: Theme.text-2; font-size: 14px; }
+            }
+        }
+    }
+}

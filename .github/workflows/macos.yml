@@ -1,0 +1,25 @@
+name: Echo macOS ARM64
+on:
+  push:
+    branches: [port/macos-bootstrap]
+    paths: ['macos/**', 'crates/**', 'assets/**', '.github/workflows/macos.yml', 'Cargo.toml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: test "$(uname -m)" = arm64 && rustc -Vv
+      - run: cargo test --locked -p echo-core
+      - run: cd macos && cargo test && cargo build --locked
+      - run: cd macos && file target/debug/echo-macos && target/debug/echo-macos --smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: echo-macos-debug
+          path: |
+            macos/target/debug/echo-macos
+            macos/Cargo.lock
