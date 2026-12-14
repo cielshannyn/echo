@@ -1,0 +1,27 @@
+// Run from repository root with Node 24+.
+const fs = require('node:fs');
+const {DatabaseSync} = require('node:sqlite');
+const assert = require('node:assert/strict');
+const source = name => fs.readFileSync('crates/echo-core/src/'+name+'.rs','utf8');
+const db = new DatabaseSync(':memory:');
+const migrations = source('db').split('const MIGRATIONS')[1].split('];')[0];
+const sql = [...migrations.matchAll(/r#"([\s\S]*?)"#/g)];
+assert.equal(sql.length,2,'review schema changes');
+for (const m of sql) db.exec(m[1]);
+const stats = source('stats');
+const query = name => stats.split('pub fn '+name+'(')[1].split('"')[1];
+const sums = stats.split('const INPUT_SUMS')[1].split('"')[1];
+const read = q => Object.values(db.prepare(q).get({'?1':13600,'?2':100000}));
+const screen = () => read(query('screen_secs'))[0];
+const input = () => read(query('input_totals').replace('{INPUT_SUMS}', sums));
+assert.equal(screen(),0);
+assert.deepEqual(input(),[0,0,0,0,0,0]);
+db.exec(`INSERT INTO app(id,exe_path,exe_name,first_seen) VALUES(1,'bundle:test','Test',1);
+INSERT INTO focus_span VALUES(1,13500,13700),(1,99990,100050),(1,100000,100060);
+INSERT INTO input_minute(minute_ts,app_id,keys,lclick) VALUES(13620,1,7,3),(100020,1,2,2);`);
+assert.equal(screen(),110);
+assert.deepEqual(input(),[7,3,0,0,0,0]);
+db.exec('UPDATE app SET excluded=1');
+assert.equal(screen(),0);
+assert.deepEqual(input(),[0,0,0,0,0,0]);
+console.log('PASS: two migrations and six aggregate assertions');
