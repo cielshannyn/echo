@@ -12,7 +12,8 @@ fn data_dir() -> io::Result<PathBuf> {
     }
     let home = env::var_os("HOME").filter(|s| !s.is_empty())
         .ok_or_else(|| io::Error::other("missing HOME"))?;
-    Ok(PathBuf::from(home).join("Library/Application Support/Echo"))
+    let app_dir = option_env!("ECHO_BUILD_DATA_SUBDIR").unwrap_or("Echo");
+    Ok(PathBuf::from(home).join("Library/Application Support").join(app_dir))
 }
 
 fn read_totals(db: &Db, end: i64) -> Result<(i64, i64, i64)> {
