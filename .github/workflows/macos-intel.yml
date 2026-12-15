@@ -1,0 +1,79 @@
+name: Echo macOS Intel Preview
+on:
+  push:
+    branches: [port/macos-intel]
+permissions:
+  contents: read
+
+jobs:
+  intel-preview:
+    runs-on: macos-15-intel
+    timeout-minutes: 35
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+      ECHO_BUILD_DATA_SUBDIR: Echo Intel Preview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check native Intel toolchain
+        run: |
+          test "$(uname -m)" = x86_64
+          rustc -Vv | grep -F 'host: x86_64-apple-darwin'
+      - name: Run shared Rust tests
+        run: cargo test --locked -p echo-core
+      - name: Resolve, test and build the Intel dashboard
+        working-directory: macos
+        run: |
+          if [ ! -f Cargo.lock ]; then cargo generate-lockfile; fi
+          cargo test --locked --target x86_64-apple-darwin
+          cargo build --locked --target x86_64-apple-darwin
+      - name: Package the isolated Intel preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="dist/Echo Intel Preview.app"
+          mkdir -p "$app/Contents/MacOS"
+          install -m 755 macos/target/x86_64-apple-darwin/debug/echo-macos "$app/Contents/MacOS/echo-macos"
+          cat > "$app/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleIdentifier</key><string>io.github.cielshannyn.echo.intelpreview</string>
+            <key>CFBundleName</key><string>Echo Intel Preview</string>
+            <key>CFBundleDisplayName</key><string>Echo Intel Preview</string>
+            <key>CFBundleExecutable</key><string>echo-macos</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleVersion</key><string>1</string>
+            <key>CFBundleShortVersionString</key><string>0.1.0</string>
+            <key>LSMinimumSystemVersion</key><string>13.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          PLIST
+          plutil -lint "$app/Contents/Info.plist"
+          codesign --force --sign - --timestamp=none "$app"
+          cp LICENSE dist/LICENSE
+          cp macos/Cargo.lock dist/Cargo.lock
+          printf 'Echo Intel Preview: macOS 13 or later, Intel x86_64.\nUnnotarized test app, not a production release. No background recording.\nDefault data directory: ~/Library/Application Support/Echo Intel Preview\nCorresponding GPL-3.0 source: https://github.com/%s/tree/%s\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" > dist/README.txt
+          ditto -c -k --keepParent dist Echo-Intel-Preview.zip
+      - name: Verify the unpacked app and run its SQLite smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          ditto -x -k Echo-Intel-Preview.zip "$scratch"
+          app="$scratch/dist/Echo Intel Preview.app"
+          bin="$app/Contents/MacOS/echo-macos"
+          test "$(lipo -archs "$bin")" = x86_64
+          file "$bin"
+          vtool -show-build "$bin"
+          vtool -show-build "$bin" | grep -E 'minos[[:space:]]+13\.0([.]0)?[[:space:]]*$'
+          codesign --verify --strict "$app"
+          "$bin" --smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Echo-Intel-Preview-x86_64
+          path: Echo-Intel-Preview.zip
+          if-no-files-found: error
